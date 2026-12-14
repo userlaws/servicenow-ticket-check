@@ -2,6 +2,25 @@
 
 All dates are MM/DD/YYYY.
 
+## 3.13.0 (12/14/2026)
+
+- **Move all** in the Event tasks tab moves every task waiting in L0 to L1 at
+  once. It asks first, assigns anyone you picked on a card, and shows the
+  result for each task.
+- New **Assigned events** tab. It lists open event tasks under the person who
+  has them, and each one can be reassigned.
+- Ticket numbers in the panel are links that open the ticket in a new tab.
+- Clearer wording about who needs what: "Pat needs a first reply", "Pat needs
+  an answer", "Pat needs an update", in the panel and the copied report.
+- When a user never got a reply but a work note says a follow-up was sent, the
+  report says the follow-up is only in work notes.
+- A work note like "same ticket as INC0000000" marks the ticket as a duplicate.
+  All 9 such notes in 3 years of tickets were real duplicates.
+- "Looking forward to seeing you on December 15" in a copied email isn't listed
+  as an event.
+- New font: the Mac system font on Macs, and Inter, a close match, on other
+  computers.
+
 ## 3.12.0 (12/14/2026)
 
 - New **Event tasks** tab. It lists the catalog tasks a room booking system

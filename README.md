@@ -66,10 +66,13 @@ Some help desks have a room booking system that opens a catalog task in the firs
 
 - **Still in L0:** the button moves the task to L1. Choose a person first to assign it in the same step.
 - **In L1 with nobody assigned:** choose a person and click **Assign**.
+- **Several in L0 at once:** **Move all** moves every one of them after asking you to confirm. Anyone picked on a card is assigned too. Tasks are saved one at a time, and any that can't be moved stay in the list with the reason.
+
+The **Assigned events** tab lists the open event tasks under the person who has them. Choose someone else and click **Reassign** to hand one over.
 
 Each click saves under your name and adds a work note such as "Assigning to L1". It never writes a comment to the requester. ServiceNow may send its usual assignment emails, the same as when you do it by hand. The task is read again before saving, so one that someone else just changed is left alone, and read once more afterward to confirm the change was kept.
 
-The tab shows up when you're in a group whose name ends in L0 or L1, or when you name both groups in `CONFIG.eventTasks`. It isn't part of the copied report.
+The tabs show up when you're in a group whose name ends in L0 or L1, or when you name both groups in `CONFIG.eventTasks`. They aren't part of the copied report.
 
 ## Settings
 
@@ -98,7 +101,7 @@ Phone calls, Teams messages and walk-ups don't count unless someone wrote them i
 
 ## Requests it sends
 
-The bookmark first downloads `ticket-check.js` from the site (GitHub Pages). It sends nothing to the site. After that, all requests go to your own instance's Table API, with your session. These are `GET` requests that run every time:
+The bookmark first downloads `ticket-check.js` from the site (GitHub Pages), and on computers that aren't Macs, the panel's font ([Inter](https://rsms.me/inter/), OFL). It sends nothing to the site. After that, all requests go to your own instance's Table API, with your session. These are `GET` requests that run every time:
 
 1. `sys_user_grmember`: which groups you're in
 2. `incident`: open tickets in those groups
@@ -109,7 +112,7 @@ The bookmark first downloads `ticket-check.js` from the site (GitHub Pages). It 
 7. `sys_user_group`, `sc_task` and `sys_user_grmember`: the event tasks, and who they can be assigned to (only if you're in an L0 or L1 group)
 8. `sys_user`: profile pictures for the people in the report (optional; initials are shown if it fails)
 
-Clicking a button on an Event tasks card sends one `PATCH` to that `sc_task`, with a `GET` before and after it. Nothing else sends a change.
+Clicking a button on an event task card sends one `PATCH` to that `sc_task`, with a `GET` before and after it. **Move all** does the same for each task. Nothing else sends a change.
 
 ## The site
 

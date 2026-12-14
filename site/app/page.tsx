@@ -108,7 +108,7 @@ export default function Page() {
                 <b>Runs as you.</b> It uses the ServiceNow session you&rsquo;re signed in with and sees only what your account can see.
               </li>
               <li>
-                <b>Changes nothing on its own.</b> The report only reads. A ticket changes only when you click a button in the Event tasks tab, and it saves under your name.
+                <b>Changes nothing on its own.</b> The report only reads. A ticket changes only when you click a button on an event task, and it saves under your name.
               </li>
               <li>
                 <b>No server.</b> The bookmark downloads the latest script from this site, then talks only to your own ServiceNow instance. No ticket data is sent anywhere, and the report stays in the panel until you copy it.

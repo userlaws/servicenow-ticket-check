@@ -13,7 +13,7 @@ type View = { stat: number; sections: Section[]; well?: string };
 
 
 const replies: Item[] = [
-  { who: "Jordan", inc: "INC0042817", title: "Projector in 310", msg: "Dana hasn't had a reply since 10/12/2026. Jordan should reply.", pill: "No reply", tone: "red" },
+  { who: "Jordan", inc: "INC0042817", title: "Projector in 310", msg: "Our last reply to Dana was on 10/12/2026. Dana needs an update from Jordan.", pill: "Update due", tone: "amber" },
   { who: "Jordan", inc: "INC0042760", title: "Mailbox access", msg: "The 10/14/2026 message to Priya was saved as a work note, so she never got it.", pill: "Work note", tone: "red" },
   { who: "Alex", inc: "INC0042799", title: "Account locked", msg: "Chris hasn't answered since 10/13/2026. Send follow-up 2 of 3.", pill: "Follow-up 2/3", tone: "amber" },
 ];
@@ -284,10 +284,10 @@ const REPORT_LINES = [
   "• 10/15/2026, 1:00 PM, Room 212: Sam, INC0043001 (Faculty Senate setup)",
   "#Needs a reply",
   "#Alex",
-  "• INC0042799 (Account locked): no reply since 10/13/2026, send follow-up 2 of 3",
+  "• INC0042799 (Account locked): send Chris follow-up 2 of 3, last reply 10/13/2026",
   "#Jordan",
-  "• INC0042817 (Projector in 310): no reply since 10/12/2026",
-  "• INC0042760 (Mailbox access): message to Priya went in as a work note, post it as a comment",
+  "• INC0042817 (Projector in 310): Dana needs an update, last reply 10/12/2026",
+  "• INC0042760 (Mailbox access): Priya never got our message, it's a work note. Post it as a comment",
   "#Resolved, needs a fix",
   "#Alex ",
   "• INC0042655 (Printer setup): note doesn't say what was done",

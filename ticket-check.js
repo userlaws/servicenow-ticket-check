@@ -119,6 +119,7 @@
 
   const firstName = (name) => (!name || /^guest$/i.test(name) ? 'the user' : name.split(' ')[0]);
   const staffName = (name) => name || 'Unassigned';
+  const incidentUrl = (n) => `${location.origin}/nav_to.do?uri=${encodeURIComponent(`incident.do?sysparm_query=number=${n}`)}`;
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const shorten = (s, n) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/, '')}...`);
   // What the user actually wrote: drops the quoted email they replied to, the
@@ -131,15 +132,17 @@
 
   // ------------------------------------------------------------ panel
   // The report panel. It lives in a shadow root so ServiceNow's styles can't
-  // reach it, and it uses system fonts so it never loads anything from the
-  // internet. Copy still copies the plain-text report for Teams.
+  // reach it. Macs use their own system font (San Francisco). Other computers
+  // load Inter, a close match, from the site this script comes from, and use
+  // the system font if that's blocked.
   const PANEL_CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
     .p { position: fixed; top: 14px; right: 14px; bottom: 14px; z-index: 2147483647;
       width: min(480px, calc(100vw - 28px)); display: flex; flex-direction: column;
       background: #fff; color: #0E0E10; border-radius: 20px; overflow: hidden;
-      font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+      font: 14px/1.45 -apple-system, "Ticket Check Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
       box-shadow: 0 0 0 1px rgba(14,14,16,.08), 0 30px 80px -24px rgba(14,14,16,.45);
       animation: in .45s cubic-bezier(.22,1,.36,1); }
     @keyframes in { from { opacity: 0; transform: translateX(16px) scale(.985); } to { opacity: 1; transform: none; } }
@@ -181,7 +184,7 @@
     @keyframes up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .row1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .who { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .inc { font: 500 11.5px/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: #2E4FB0; flex: none; }
+    .inc { font: 500 11.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #2E4FB0; flex: none; }
     .pill { margin-left: auto; flex: none; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px; white-space: nowrap; line-height: 1.1; }
     .t { margin-top: 2px; font-size: 13px; font-weight: 600; color: #3A3A40; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .msg { margin-top: 4px; font-size: 13px; color: #55555C; }
@@ -205,6 +208,9 @@
     .task .msg { overflow-wrap: anywhere; }
     a.inc { text-decoration: none; } a.inc:hover { text-decoration: underline; }
     a.inc:focus-visible, select:focus-visible { outline: 2px solid #0E0E10; outline-offset: 2px; border-radius: 4px; }
+    .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; margin-bottom: 8px; border-radius: 14px; background: #EEEEEC; font-size: 13px; font-weight: 600; }
+    .bulk span { flex: 1 1 200px; }
+    .plain { flex: none; height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; } .plain:hover { background: #DFDFDB; }
     .act { display: flex; gap: 8px; margin-top: 10px; }
     .act select { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #8A8A92; border-radius: 10px; background: #fff; color: #0E0E10; color-scheme: light; font: inherit; font-size: 13px; }
     .go { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; background: #0E0E10; color: #fff; font-size: 13px; font-weight: 600; }
@@ -234,6 +240,12 @@
     return el;
   };
   const icon = (svg) => { const s = document.createElement('span'); s.innerHTML = svg; s.style.display = 'inline-flex'; return s; };
+
+  const FONT_URL = 'https://userlaws.github.io/servicenow-ticket-check/fonts/inter.woff2';
+  if (!/Mac|iPhone|iPad/.test(navigator.platform) && window.FontFace) {
+    new FontFace('Ticket Check Inter', `url(${FONT_URL})`, { weight: '100 900' }).load()
+      .then((f) => document.fonts.add(f)).catch(() => { /* blocked: the system font stays */ });
+  }
 
   const openPanel = () => {
     document.getElementById('ticket-check-panel')?.remove();
@@ -339,67 +351,150 @@
         });
 
         const footNote = h('span', '');
-        // Event task cards. Each card is built once, so a saved card still
-        // says so after switching tabs.
-        const taskCard = (it) => {
-          const num = h('a', 'inc', it.num);
-          num.href = it.url; num.target = '_blank'; num.rel = 'noopener';
-          const note = h('div', 'note');
+        const link = (cls, text, url) => {
+          const a = h('a', cls, text);
+          a.href = url; a.target = '_blank'; a.rel = 'noopener';
+          return a;
+        };
+        // Incident numbers inside a sentence become links too.
+        const linkText = (text) => text.split(/(INC\d{7})/).map((x) => (/^INC\d{7}$/.test(x) ? link('inc', x, incidentUrl(x)) : x));
+
+        // Event task cards. `kind` says which list a card is in: 'move' (first
+        // queue), 'assign' (second queue, nobody assigned) or 'assigned'.
+        const tasks = model.tasks;
+        const cards = [];
+        let bulkRunning = false;
+        const tabOf = (kind) => (kind === 'assigned' ? 'assigned' : 'tasks');
+        const addCard = (it, saved) => {
+          const note = h('div', `note${saved ? ' ok' : ''}`, saved);
           note.setAttribute('role', 'status');
-          const pick = h('select', '', h('option', '', it.move ? 'Nobody yet' : 'Choose a person'),
-            it.people.map((p) => { const o = h('option', '', p.name); o.value = p.id; return o; }));
+          const first = { move: it.assigned ? `Keep ${it.assigned}` : 'Nobody yet', assign: 'Choose a person', assigned: it.assigned }[it.kind];
+          const pick = h('select', '', h('option', '', first),
+            it.people.filter((p) => p.name !== it.assigned).map((p) => { const o = h('option', '', p.name); o.value = p.id; return o; }));
           pick.options[0].value = '';
-          pick.setAttribute('aria-label', `Assign ${it.num} to`);
+          pick.setAttribute('aria-label', `${it.kind === 'assigned' ? 'Reassign' : 'Assign'} ${it.num} to`);
           const go = h('button', 'go');
+          const card = { it, done: false };
           const label = () => {
-            go.textContent = !it.move ? 'Assign' : pick.value ? `Move to ${it.level} and assign` : `Move to ${it.level}`;
-            go.disabled = !it.move && !pick.value;
+            go.textContent = it.kind === 'assigned' ? 'Reassign' : it.kind === 'assign' ? 'Assign' : pick.value ? `Move to ${it.level} and assign` : `Move to ${it.level}`;
+            go.disabled = bulkRunning || (it.kind !== 'move' && !pick.value);
+            pick.disabled = bulkRunning;
           };
+          card.label = label;
           pick.onchange = label;
           label();
           const act = h('div', 'act', pick, go);
-          go.onclick = async () => {
+          // Saves this card and returns true when it worked. The task then
+          // gets a new card in the list it belongs to now.
+          card.save = async () => {
             go.disabled = true; pick.disabled = true;
             go.textContent = 'Saving...';
             note.className = 'note'; note.textContent = '';
             try {
-              note.textContent = await it.run(it.people.find((p) => p.id === pick.value) || null);
+              const res = await it.run(it.people.find((p) => p.id === pick.value) || null);
+              card.done = true;
+              note.textContent = res.text;
               note.classList.add('ok');
               act.remove();
-              it.done = true;
+              // If it moved to the other tab, this card stays to say so.
+              if (tabOf(res.item.kind) === tabOf(it.kind)) {
+                cards.splice(cards.indexOf(card), 1);
+                addCard(res.item, res.text);
+              } else {
+                addCard(res.item);
+              }
               taskCount();
+              return true;
             } catch (e) {
               note.textContent = e.message;
               note.classList.add('bad');
-              pick.disabled = false;
               label();
+              return false;
             }
           };
-          const day = h('span', `day${it.past ? ' past' : ''}`, it.day ? [h('small', '', it.day.toLocaleDateString('en-US', { month: 'short' })), it.day.getDate()] : '?');
-          return h('div', 'item task', day, h('div', '', h('div', 't', it.title), h('div', 'msg', it.when),
-            h('div', 'msg', it.by ? `Requested by ${it.by} · ` : '', num), it.needs ? h('div', 'msg', it.needs) : null, act, note));
+          go.onclick = async () => { if (await card.save() && !bulkRunning) render(true); };
+          const day = h('span', `day${it.past ? ' past' : ''}`, it.start ? [h('small', '', it.start.toLocaleDateString('en-US', { month: 'short' })), it.start.getDate()] : '?');
+          card.el = h('div', 'item task', day, h('div', '', h('div', 't', it.title), h('div', 'msg', it.when),
+            h('div', 'msg', it.by ? `Requested by ${it.by} · ` : '', link('inc', it.num, it.url)), it.needs ? h('div', 'msg', it.needs) : null, act, note));
+          cards.push(card);
         };
-        const tasks = model.tasks;
-        const taskEls = tasks ? tasks.items.map(taskCard) : [];
-        const taskTab = tasks && h('button', 'tab', h('i'), 'Event tasks', h('b', ''));
-        const taskCount = () => { taskTab.querySelector('b').textContent = tasks.items.filter((x) => !x.done).length; };
-        if (tasks) {
-          taskTab.querySelector('i').style.background = '#17714A';
-          taskTab.onclick = () => { filter = 'tasks'; render(); };
-          taskCount();
-          tabs.append(taskTab);
-          tabEls.push(['tasks', taskTab]);
-        }
+        // Soonest first. Events that already passed go last, then undated ones.
+        const rank = (x) => (!x.start ? 2 : x.past ? 1 : 0);
+        const listed = (kind) => cards.filter((c) => c.it.kind === kind).sort((a, b) => rank(a.it) - rank(b.it) || a.it.start - b.it.start);
+        const taskTabs = !tasks ? [] : [['tasks', 'Event tasks', '#17714A'], ['assigned', 'Assigned events', '#0E7C86']].map(([key, text, color]) => {
+          const b = h('button', 'tab', h('i'), text, h('b', ''));
+          b.querySelector('i').style.background = color;
+          b.onclick = () => { filter = key; render(); };
+          tabs.append(b);
+          tabEls.push([key, b]);
+          return [key, b];
+        });
+        const taskCount = () => taskTabs.forEach(([key, b]) => {
+          b.querySelector('b').textContent = cards.filter((c) => !c.done && tabOf(c.it.kind) === key).length;
+        });
+        if (tasks) { tasks.items.forEach((it) => addCard(it)); taskCount(); }
 
-        const render = () => {
-          footNote.textContent = filter === 'tasks' ? 'Changes save to ServiceNow under your name.' : 'This report only reads. Nothing leaves your browser.';
+        // "Move all" for a day when many come in at once. It asks first, then
+        // runs each card's own save, one at a time, so every task gets the
+        // same checks and shows its own result.
+        let bulkResult = '';
+        const bulkBar = () => {
+          const waiting = () => listed('move').filter((c) => !c.done);
+          const n = waiting().length;
+          if (n < 2 && !bulkResult) return null;
+          const bar2 = h('div', 'bulk');
+          const text = h('span', '', bulkResult || `${n} tasks to move.`);
+          text.setAttribute('role', 'status');
+          bulkResult = '';
+          const start = h('button', 'go', `Move all ${n} to ${tasks.level}`);
+          const cancel = h('button', 'plain', 'Cancel');
+          const idle = () => { bar2.textContent = ''; bar2.append(text); if (n > 1) bar2.append(start); };
+          start.onclick = () => {
+            text.textContent = `Move all ${n} to ${tasks.toName}? Anyone you picked on a card is assigned too.`;
+            const yes = h('button', 'go', `Yes, move ${n}`);
+            yes.onclick = async () => {
+              bulkRunning = true;
+              const todo = waiting();
+              cards.forEach((c) => !c.done && c.label());
+              bar2.textContent = ''; bar2.append(text);
+              let ok = 0;
+              for (let i = 0; i < todo.length && host.isConnected; i += 1) {
+                text.textContent = `Moving ${i + 1} of ${todo.length}...`;
+                if (await todo[i].save()) ok += 1;
+              }
+              bulkRunning = false;
+              cards.forEach((c) => !c.done && c.label());
+              bulkResult = ok === todo.length ? `Moved all ${ok} to ${tasks.toName}.`
+                : `Moved ${ok} of ${todo.length}. The rest are still below with the reason.`;
+              render(true);
+            };
+            bar2.textContent = ''; bar2.append(text, yes, cancel);
+            cancel.focus();
+          };
+          cancel.onclick = () => { text.textContent = `${n} tasks to move.`; idle(); start.focus(); };
+          idle();
+          return bar2;
+        };
+
+        const render = (stay) => {
+          const at = stay ? body.scrollTop : 0;
+          footNote.textContent = filter === 'tasks' || filter === 'assigned' ? 'Changes save to ServiceNow under your name.' : 'This report only reads. Nothing leaves your browser.';
           tabEls.forEach(([k, b]) => b.setAttribute('aria-pressed', String(filter === k)));
           body.textContent = '';
-          if (filter === 'tasks') {
-            [['move', `In ${tasks.fromName}, needs to move`], ['assign', `In ${tasks.toName}, nobody assigned`]].forEach(([k, title]) => {
-              const els = taskEls.filter((el, i) => tasks.items[i].move === (k === 'move'));
-              body.append(h('section', 'sec', h('h3', '', title, h('span', '', els.length)), els.length ? els : h('div', 'none', tasks.error && k === 'move' ? tasks.error : tasks.error ? 'Not loaded.' : 'Nothing.')));
-            });
+          if (filter === 'tasks' || filter === 'assigned') {
+            const list = (title, group, extra) => body.append(h('section', 'sec', h('h3', '', title, h('span', '', group.filter((c) => !c.done).length)),
+              extra, group.length ? group.map((c) => c.el) : h('div', 'none', 'Nothing.')));
+            if (tasks.error) body.append(h('div', 'err', tasks.error));
+            else if (filter === 'tasks') {
+              list(`In ${tasks.fromName}, needs to move`, listed('move'), bulkBar());
+              list(`In ${tasks.toName}, nobody assigned`, listed('assign'));
+            } else {
+              const group = listed('assigned');
+              [...new Set(group.map((c) => c.it.assigned))].sort((a, b) => a.localeCompare(b))
+                .forEach((n) => list(n, group.filter((c) => c.it.assigned === n)));
+              if (!group.length) body.append(h('div', 'none', 'No open event tasks are assigned.'));
+            }
+            body.scrollTop = at;
             return;
           }
           model.sections.filter((s) => filter === 'all' || s.key === filter).forEach((sec) => {
@@ -407,8 +502,8 @@
             if (!sec.items.length) wrap.append(h('div', 'none', sec.empty));
             sec.items.forEach((it, i) => {
               const row = h('div', 'item', avatar(it.who),
-                h('div', '', h('div', 'row1', h('span', 'who', it.who), h('span', 'inc', it.inc), h('span', `pill ${it.tone}`, it.pill)),
-                  h('div', 't', it.title), h('div', 'msg', it.msg)));
+                h('div', '', h('div', 'row1', h('span', 'who', it.who), link('inc', it.inc, incidentUrl(it.inc)), h('span', `pill ${it.tone}`, it.pill)),
+                  h('div', 't', it.title), h('div', 'msg', linkText(it.msg))));
               row.style.animationDelay = `${Math.min(i, 8) * 35}ms`;
               wrap.append(row);
             });
@@ -550,6 +645,9 @@
   // Weekday lines about something that already happened, a laptop return or
   // a start date aren't events. Tested on 3 years of tickets.
   const NOT_UPCOMING = /\b(was|were|had|came|returned|borrowed|received|took place|went|happened|last|ago|return|returning|drop(ping)? (it |the \w+ )?off|next week|start (on|date))\b/i;
+  // "Looking forward to seeing you on December 15" is someone else's meeting
+  // in a copied email, not an event we support. Tested on 3 years of tickets.
+  const SEEING_YOU = /\b(seeing|meeting) you\b.{0,12}\bon\b/i;
   const events = [];
   // An event has passed once its day is over, or on the day itself once its
   // start time has gone by.
@@ -604,7 +702,7 @@
     let found = null;
     for (const d of titleDay ? [titleDay] : weekDays) {
       // Deadlines and date ranges ("submit by", "Campaign Period: October 13 to 16") aren't events.
-      const idx = lines.findIndex((l) => dayPatterns(d).test(l) && !NOT_EVENT.test(l));
+      const idx = lines.findIndex((l) => dayPatterns(d).test(l) && !NOT_EVENT.test(l) && !(SEEING_YOU.test(l) && !EQUIPMENT.test(l)));
       if (idx < 0) continue;
       const near = lines.slice(Math.max(0, idx - 2), idx + 4).join(' ');
       // The event word has to sit near the date, or the date has to be in the
@@ -702,8 +800,15 @@
   // day. The twin with the newest reply is the one being worked; the other one
   // just needs closing or linking.
   const dupOf = new Map();
+  // "Same ticket as INC0000000" names the other ticket outright, so it counts
+  // even when that one hasn't had a reply. All 9 such notes in 3 years of
+  // tickets were real duplicates.
+  const SAME_AS = /\b(?:same (?:(?:ticket|issue|request) )?as|duplicate (?:of|ticket))\s*:?\s*(INC\d{7})/i;
   for (const t of openT) {
     const entries = [...t.notes, ...t.replies].filter((e) => staff.has(e.by));
+    const same = entries.map((e) => (e.text.match(SAME_AS) || [])[1]).find(Boolean);
+    const sameT = same && openT.find((o) => o !== t && o.number === same);
+    if (sameT && !dupOf.has(sameT)) { dupOf.set(t, sameT); continue; }
     if (!entries.some((e) => /\bduplicat/i.test(e.text)) || !t.caller_id || /^guest$/i.test(t.caller_id)) continue;
     const named = entries.flatMap((e) => e.text.match(/INC\d{7}/g) || []);
     const day = events.find((e) => e.t === t)?.day?.toDateString();
@@ -721,6 +826,8 @@
 
   // Work notes that only say the ticket is still being worked on.
   const STATUS_NOTE = /^((the )?ticket (is )?(still )?in progress|in progress|(i am |i'?m |we are |we'?re )?still working on (this|it)|working on (this|it)|no update( yet)?( on this( request)?)?|still waiting( on central| for central)?|waiting (on|for) (central|updates?|an update)|waiting for (a )?response|awaiting (a )?response|assisting( user)?|will help|please (assist|help))\.?$/i;
+
+  const FOLLOWED_UP = /\bfollow(ed|ing)?[- ]?up\b.{0,20}\b(sent|made)\b|\bsent\b.{0,20}\bfollow[- ]?up/i;
 
   const behind = [];
   for (const t of openT) {
@@ -768,9 +875,9 @@
     if (strandedNote) {
       line = `the ${fmtDate(strandedNote.at)} message to ${who} was saved as a work note, so ${who} never got it. Post it as a comment.`;
       pill = 'Work note'; tone = 'red';
-      short = `message to ${who} went in as a work note, post it as a comment`;
+      short = `${who} never got our message, it's a work note. Post it as a comment`;
     } else if (twin) {
-      line = `this is a duplicate of ${twin.number}, where ${who} got a reply on ${fmtDate(twin.lastReply.at)}. Close it as a duplicate or link the two.`;
+      line = `this is a duplicate of ${twin.number}${twin.lastReply ? `, where ${who} got a reply on ${fmtDate(twin.lastReply.at)}` : ''}. Close it as a duplicate or link the two.`;
       pill = 'Duplicate';
       short = `duplicate of ${twin.number}, close or link it`;
     } else if (event && eventPassed(event)) {
@@ -778,10 +885,10 @@
       pill = 'Close it';
       short = `event was ${fmtDate(event.day)}, confirm it was covered and close it`;
     } else if (userWaiting) {
-      line = `${who} wrote on ${fmtDate(t.lastUser.at)} and nobody has answered yet.`
+      line = `${who} needs an answer. They wrote on ${fmtDate(t.lastUser.at)} and nobody has replied yet.`
         + (t.assigned_to ? ` ${owner} should reply.` : ' Nobody is assigned yet.');
       pill = 'User waiting'; tone = 'red';
-      short = `${who} wrote on ${fmtDate(t.lastUser.at)}, no answer yet`;
+      short = `${who} needs an answer, wrote on ${fmtDate(t.lastUser.at)}`;
     } else if (spamNote) {
       line = `a work note on ${fmtDate(spamNote.at)} calls this spam. Close it.`;
       pill = 'Close it';
@@ -800,10 +907,13 @@
       // nothing is owed yet.
       line = null;
     } else if (!t.lastReply) {
-      line = `${who} hasn't had any reply since the ticket was opened on ${fmtDate(parseDate(t.opened_at))}.`
+      // A follow-up that's only mentioned in a work note ("Second follow-up
+      // sent") can't be seen in the ticket by the user.
+      const claimed = t.notes.some((n) => staff.has(n.by) && FOLLOWED_UP.test(n.text));
+      line = `${who} needs a first reply. The ticket was opened on ${fmtDate(parseDate(t.opened_at))}${claimed ? ', and the follow-up is only mentioned in work notes' : ''}.`
         + (t.assigned_to ? ` ${owner} should reply.` : ' Nobody is assigned yet.');
       pill = 'No reply'; tone = 'red';
-      short = `no reply since it was opened on ${fmtDate(parseDate(t.opened_at))}`;
+      short = `${who} needs a first reply, opened ${fmtDate(parseDate(t.opened_at))}${claimed ? ' (follow-up is only in work notes)' : ''}`;
     } else if (age >= CONFIG.behindDays) {
       // The team rule is one follow-up per clock-in, so count the days we
       // followed up on, not the replies. Two replies on the same day (or the
@@ -818,9 +928,10 @@
       // day does count: that's how the team usually follows up.
       const firstDay = !promise && asking.length ? asking[0].at.toDateString() : null;
       const followUps = new Set(asking.map((r) => r.at.toDateString()).filter((d) => d !== firstDay)).size;
-      line = `${who} hasn't had a reply since ${fmtDate(t.lastReply.at)}`
+      line = `Our last reply to ${who} was on ${fmtDate(t.lastReply.at)}`
         + `${t.lastReply.by !== t.assigned_to ? ` (that one was from ${staffName(t.lastReply.by)})` : ''}.`;
-      short = `no reply since ${fmtDate(t.lastReply.at)}`;
+      const last = `last reply ${fmtDate(t.lastReply.at)}`;
+      short = `${who} needs an update, ${last}`;
       // Status-only work notes since the last reply ("Ticket in progress",
       // "I am still working on this", the same note pasted every day). The
       // user can't see any of them, so the update never reaches them.
@@ -830,25 +941,25 @@
       let postIt = false;
       if (fillers.length >= 2) {
         line += ` Since then there are only work notes like "${shorten(clean(fillers[0].text), 50)}", which ${who} can't see.`;
-        if (!onHoldForUser) { line += ' Post the update as a comment.'; short += ', updates are only in work notes'; postIt = true; }
+        if (!onHoldForUser) { line += ' Post the update as a comment.'; short += ' (newer updates are only in work notes)'; postIt = true; }
       }
       if (promise && onHoldForUser) {
         line += ` IT told ${who} on ${fmtDate(promise.at)} it would keep them updated, so check that work is done before closing.`
           + (followUps < 3 ? ` Follow-ups since then: ${followUps} of 3.` : '');
         pill = 'Check hold';
-        short += ', we owe an update';
+        short = `${who} was promised an update, ${last}`;
       } else if (onHoldForUser && followUps >= 3 && newerNote) {
         line += ` We've followed up on ${followUps} days, but the ${fmtDate(newerNote.at)} work note says "${shorten(clean(newerNote.text), 70)}". Check that it's really waiting on ${who} before closing it.`;
         pill = 'Check hold';
-        short += `, ${followUps} follow-ups sent, check the hold before closing`;
+        short = `no answer from ${who} after ${followUps} follow-ups, check the hold before closing`;
       } else if (onHoldForUser && followUps >= 3) {
         line += ` We've followed up on ${followUps} different days with no answer, so it can be closed as no response.`;
         pill = 'Close it';
-        short += `, ${followUps} follow-ups sent, close as no response`;
+        short = `no answer from ${who} after ${followUps} follow-ups, close as no response`;
       } else if (onHoldForUser) {
         line += ` Send follow-up ${followUps + 1} of 3.`;
         pill = `Follow-up ${followUps + 1}/3`;
-      short = `${short}, send follow-up ${followUps + 1} of 3`;
+      short = `send ${who} follow-up ${followUps + 1} of 3, ${last}`;
       } else if (!promise && !/hold/i.test(t.state) && followUps >= 1) {
         // In progress, but IT has written on two or more days with no answer:
         // it's waiting on the user, so the follow-up rule applies.
@@ -856,9 +967,9 @@
           ? ` IT has followed up on ${followUps} days with no answer. Put it on hold awaiting caller, and close it as no response if the next follow-up isn't answered.`
           : ` We've followed up on ${followUps} day${followUps === 1 ? '' : 's'} with no answer. Put it on hold awaiting caller and send follow-up ${followUps + 1} of 3.`;
         pill = 'Put on hold';
-      short = `${short}, put on hold${followUps >= 3 ? '' : ` and send follow-up ${followUps + 1} of 3`}`;
+      short = `no answer from ${who}, put on hold${followUps >= 3 ? '' : ` and send follow-up ${followUps + 1} of 3`}`;
       } else if (!postIt) {
-        line += ` ${owner} should send an update.`;
+        line += ` ${who} needs an update from ${owner === 'Unassigned' ? 'IT' : owner}.`;
       }
     }
     if (line) behind.push({ t, line, short, pill, tone });
@@ -971,8 +1082,8 @@
 
   // ------------------------------------------------------------ event tasks
   // Catalog tasks from the room booking system open in the first queue and
-  // have to be moved to the second by hand. This lists the ones still to move
-  // and the moved ones nobody is assigned to. It isn't part of the copied
+  // have to be moved to the second by hand. This lists the ones still to move,
+  // the moved ones nobody is assigned to, and who has the rest. It isn't part of the copied
   // report, and if it can't load, the report still works.
   const loadEventTasks = async () => {
     const cfg = CONFIG.eventTasks;
@@ -989,11 +1100,11 @@
     if (!fromG || !toG) return null;
     const level = (to.match(/\bL\d$/) || [to])[0];
     const TASK_FIELDS = 'sys_id,number,short_description,assignment_group,assigned_to,active,work_notes';
-    const out = { fromName: from, toName: to, items: [], error: '' };
+    const out = { fromName: from, toName: to, level, items: [], error: '' };
     let rows; let people;
     try {
       rows = (await api('sc_task', `active=true^assignment_group=${fromG.sys_id}^ORassignment_group=${toG.sys_id}`, TASK_FIELDS))
-        .filter((r) => cfg.pattern.test(r.short_description) && (r.assignment_group === from || !r.assigned_to));
+        .filter((r) => cfg.pattern.test(r.short_description));
       people = (await api('sys_user_grmember', `group=${toG.sys_id}^user.active=true`, 'user.sys_id,user.name'))
         .map((m) => ({ id: m['user.sys_id'], name: m['user.name'] })).filter((p) => p.id && p.name)
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -1004,7 +1115,7 @@
 
     const stamp = (s) => { const d = new Date(s); return Number.isNaN(+d) ? null : d; };
     const STAMP = '\\d{1,2}/\\d{1,2}/\\d{4} \\d{1,2}:\\d{2}(?::\\d{2})? [AP]M';
-    out.items = rows.map((r) => {
+    const makeItem = (r) => {
       // The booking system writes the details as the first work note, in HTML.
       // DOMParser reads it without running scripts or loading images.
       const first = journal(r.work_notes, 'note').map((n) => n.text).reverse().find((x) => /Request by:/i.test(x)) || '';
@@ -1037,7 +1148,8 @@
         if (!before || before.active !== 'true' || before.assignment_group !== r.assignment_group || before.assigned_to !== r.assigned_to) {
           throw new Error('Someone changed this task since the panel opened, so nothing was saved. Run Ticket check again.');
         }
-        const fields = { work_notes: `Assigning to ${[move ? level : '', person ? person.name : ''].filter(Boolean).join(', ')}` };
+        const verb = !move && r.assigned_to ? 'Reassigning' : 'Assigning';
+        const fields = { work_notes: `${verb} to ${[move ? level : '', person ? person.name : ''].filter(Boolean).join(', ')}` };
         if (move) fields.assignment_group = toG.sys_id;
         if (person) fields.assigned_to = person.id;
         await save('sc_task', r.sys_id, fields);
@@ -1049,15 +1161,15 @@
         if (!after || after.assignment_group !== to || (person && after.assigned_to !== person.name)) {
           throw new Error("ServiceNow didn't keep the change. Open the task to see where it stands.");
         }
-        return `Saved. ${move ? `Moved to ${to}` : ''}${move && person ? ' and assigned' : move ? '' : 'Assigned'}${person ? ` to ${person.name}` : ''}.`;
+        const did = move ? `Moved to ${to}${person ? ' and assigned' : ''}` : r.assigned_to ? 'Reassigned' : 'Assigned';
+        return { text: `Saved. ${did}${person ? ` to ${person.name}` : ''}.`, item: makeItem(after) };
       };
-      return { num: r.number, url: `/nav_to.do?uri=${encodeURIComponent(`sc_task.do?sys_id=${r.sys_id}`)}`, move, level, people, start, past, day: start, by, when, run,
+      return { num: r.number, url: `/nav_to.do?uri=${encodeURIComponent(`sc_task.do?sys_id=${r.sys_id}`)}`, level, people, start, past, by, when, run,
+        kind: move ? 'move' : r.assigned_to ? 'assigned' : 'assign', assigned: r.assigned_to,
         title: clean(r.short_description.replace(/^.*?\bWorkItem:\s*\d+\s*-?\s*/i, '')) || clean(r.short_description),
         needs: needs && shorten(needs, 160) };
-    });
-    // Soonest first. Events that already passed go last, then undated ones.
-    const rank = (x) => (!x.start ? 2 : x.past ? 1 : 0);
-    out.items.sort((a, b) => rank(a) - rank(b) || a.start - b.start);
+    };
+    out.items = rows.map(makeItem);
     return out;
   };
   let eventTasks = null;
@@ -1102,7 +1214,7 @@
   // bullets. Ticket numbers link to the ticket on this instance.
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const linked = (s) => esc(s).replace(/\bINC\d{7}\b/g,
-    (n) => `<a href="${location.origin}/nav_to.do?uri=${encodeURIComponent(`incident.do?sysparm_query=number=${n}`)}">${n}</a>`);
+    (n) => `<a href="${incidentUrl(n)}">${n}</a>`);
   const bullets = (lines) => `<ul>${lines.map((l) => `<li>${linked(l)}</li>`).join('')}</ul>`;
   const reportHtml = `<p><b>${esc(head)}</b><br>${esc(counts)}</p>`
     + blocks.map((b) => `<p><b>${esc(b.title)}</b></p>`

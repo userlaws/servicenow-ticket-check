@@ -32,6 +32,10 @@ const REQUESTS = [
   { table: "incident", why: "Tickets opened since your last check" },
   { table: "sys_user_grmember", why: "Who's on those groups, so staff replies count as IT" },
   { table: "sys_user_has_role", why: "Which callers are IT staff, so tickets IT opened aren't flagged (optional)" },
+  { table: "sys_user_group", why: "Your L0 and L1 groups, for the Event tasks tab" },
+  { table: "sc_task", why: "Event tasks to move or assign (only if you're in an L0 or L1 group)" },
+  { table: "sys_user_grmember", why: "Who an event task can be assigned to" },
+  { verb: "PATCH", table: "sc_task", why: "Only when you click a button on an event task" },
   { table: "sys_user", why: "Profile pictures for the people in the report (optional)" },
 ];
 
@@ -98,13 +102,13 @@ export default function Page() {
         <section className="privacy" id="privacy" aria-labelledby="privacy-h">
           <div className="privacy-text">
             <p className="kicker">Privacy</p>
-            <h2 id="privacy-h">Read-only, and nothing leaves your browser.</h2>
+            <h2 id="privacy-h">No ticket data leaves your browser.</h2>
             <ul className="facts">
               <li>
                 <b>Runs as you.</b> It uses the ServiceNow session you&rsquo;re signed in with and sees only what your account can see.
               </li>
               <li>
-                <b>Only reads.</b> Every request is a GET, so it can&rsquo;t change a ticket.
+                <b>Changes nothing on its own.</b> The report only reads. A ticket changes only when you click a button in the Event tasks tab, and it saves under your name.
               </li>
               <li>
                 <b>No server.</b> The bookmark downloads the latest script from this site, then talks only to your own ServiceNow instance. No ticket data is sent anywhere, and the report stays in the panel until you copy it.
@@ -120,7 +124,7 @@ export default function Page() {
               {REQUESTS.map((r, i) => (
                 <li key={i}>
                   <code>
-                    <span className="get-verb">GET</span> /api/now/table/<b>{r.table}</b>
+                    <span className="get-verb">{r.verb ?? "GET"}</span> /api/now/table/<b>{r.table}</b>
                   </code>
                   <span>{r.why}</span>
                 </li>
@@ -133,7 +137,7 @@ export default function Page() {
       </main>
 
       <footer className="ftr">
-        <span>Ticket Check. Read-only. Built by a help desk tech for a CUNY help desk queue.</span>
+        <span>Ticket Check. Built by a help desk tech for a CUNY help desk queue.</span>
         <span className="ftr-links">
           <a href={`${base}/changelog/`}>Changelog</a>
           <a href="#top">Back to top</a>

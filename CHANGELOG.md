@@ -2,6 +2,19 @@
 
 All dates are MM/DD/YYYY.
 
+## 3.12.0 (12/14/2026)
+
+- New **Event tasks** tab. It lists the catalog tasks a room booking system
+  opens for events, soonest first, with the date, room, requester and
+  equipment filled in.
+- Tasks still in the L0 queue have a button that moves them to L1, and can
+  assign a person in the same step. Tasks in L1 with nobody assigned can be
+  assigned from the card.
+- These buttons are the first thing in Ticket Check that changes a ticket.
+  Nothing is saved until you click, and each change is saved under your name
+  with a work note. The rest of the report still only reads.
+- Event tasks are not in the copied report.
+
 ## 3.11.0 (12/14/2026)
 
 - The copied report is much shorter. Each ticket is one line that says what's

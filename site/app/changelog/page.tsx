@@ -80,7 +80,7 @@ export default function Changelog() {
         </ol>
       </main>
       <footer className="ftr">
-        <span>Ticket Check. Read-only. Built by a help desk tech for a CUNY help desk queue.</span>
+        <span>Ticket Check. Built by a help desk tech for a CUNY help desk queue.</span>
         <a href={`${base}/`}>Back to the home page</a>
       </footer>
     </>

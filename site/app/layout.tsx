@@ -8,7 +8,7 @@ const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], 
 export const metadata: Metadata = {
   title: "Ticket Check · See who’s still waiting on IT",
   description:
-    "A read-only ServiceNow bookmark that lists the tickets where a user is still waiting on IT, replies saved as work notes, this week's events, and resolution notes that need a second look.",
+    "A ServiceNow bookmark that lists the tickets where a user is still waiting on IT, replies saved as work notes, this week's events, and resolution notes that need a second look.",
 };
 
 export const viewport: Viewport = { themeColor: "#FFFFFF" };

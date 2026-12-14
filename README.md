@@ -2,7 +2,7 @@
 
 A bookmark for ServiceNow help desks. Click it on any ServiceNow page and it lists the open tickets where a user is still waiting on IT, replies that were saved as work notes by mistake, this week's events, and resolved tickets whose notes don't say what was done. One button copies a short version for Teams: one line per ticket, grouped by person, with ticket numbers that link to the ticket.
 
-It runs in your own browser, as you. It only reads: nothing in ServiceNow changes and no ticket data leaves your computer.
+It runs in your own browser, as you, and no ticket data leaves your computer. The report only reads. The one thing that changes a ticket is the button on an [Event tasks](#event-tasks) card, when you click it.
 
 **Site and install:** https://userlaws.github.io/servicenow-ticket-check/
 
@@ -60,6 +60,17 @@ Tickets on hold waiting for the user show which follow-up is next. The first rep
 
 **Doing well** names the people with nothing waiting on a reply.
 
+## Event tasks
+
+Some help desks have a room booking system that opens a catalog task in the first queue (L0) for every event, and someone moves each one to the next queue (L1) by hand. The **Event tasks** tab lists those tasks, soonest event first, with the date, room, requester and equipment read from the task's notes.
+
+- **Still in L0:** the button moves the task to L1. Choose a person first to assign it in the same step.
+- **In L1 with nobody assigned:** choose a person and click **Assign**.
+
+Each click saves under your name and adds a work note such as "Assigning to L1". It never writes a comment to the requester. ServiceNow may send its usual assignment emails, the same as when you do it by hand. The task is read again before saving, so one that someone else just changed is left alone, and read once more afterward to confirm the change was kept.
+
+The tab shows up when you're in a group whose name ends in L0 or L1, or when you name both groups in `CONFIG.eventTasks`. It isn't part of the copied report.
+
 ## Settings
 
 The settings are at the top of the script, in `CONFIG`.
@@ -71,6 +82,7 @@ The settings are at the top of the script, in `CONFIG`.
 - `extraStaff`: names outside your groups whose comments count as replies from IT.
 - `skipPatterns`: automated tickets to leave out.
 - `flagWords`: words that should never appear in a resolution note.
+- `eventTasks`: which catalog tasks are event tasks (by title), and the two groups they move between.
 
 ## How it decides
 
@@ -86,7 +98,7 @@ Phone calls, Teams messages and walk-ups don't count unless someone wrote them i
 
 ## Requests it sends
 
-The bookmark first downloads `ticket-check.js` from the site (GitHub Pages). It sends nothing to the site. After that, all requests are `GET` requests to your own instance's Table API, with your session:
+The bookmark first downloads `ticket-check.js` from the site (GitHub Pages). It sends nothing to the site. After that, all requests go to your own instance's Table API, with your session. These are `GET` requests that run every time:
 
 1. `sys_user_grmember`: which groups you're in
 2. `incident`: open tickets in those groups
@@ -94,7 +106,10 @@ The bookmark first downloads `ticket-check.js` from the site (GitHub Pages). It 
 4. `incident`: tickets opened since your last check
 5. `sys_user_grmember`: who is in the groups that own those tickets
 6. `sys_user_has_role`: which callers have the `itil` role, so tickets IT staff opened count as IT's own (optional; skipped if it fails)
-7. `sys_user`: profile pictures for the people in the report (optional; initials are shown if it fails)
+7. `sys_user_group`, `sc_task` and `sys_user_grmember`: the event tasks, and who they can be assigned to (only if you're in an L0 or L1 group)
+8. `sys_user`: profile pictures for the people in the report (optional; initials are shown if it fails)
+
+Clicking a button on an Event tasks card sends one `PATCH` to that `sc_task`, with a `GET` before and after it. Nothing else sends a change.
 
 ## The site
 

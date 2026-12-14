@@ -1,7 +1,7 @@
 /*
  * ServiceNow ticket check
  *
- * Read-only report of which open incidents are waiting on a reply to the
+ * Report of which open incidents are waiting on a reply to the
  * user, which events are coming up this week, and which recently resolved
  * tickets were closed without a useful resolution note.
  *
@@ -10,8 +10,9 @@
  * whole file and press Enter. The report opens in a panel on the page and
  * prints in the console. The panel's Copy button copies it as plain text.
  *
- * It only sends GET requests, as you, through your current session. It sees
- * exactly what your account can see and changes nothing.
+ * It runs as you, through your current session, and sees exactly what your
+ * account can see. The report only reads. The one thing that can change a
+ * ticket is the button on an Event tasks card, and only when you click it.
  */
 (async () => {
   // ---------------------------------------------------------------- settings
@@ -47,6 +48,17 @@
     // Words that should never appear in a resolution note.
     flagWords: ['fuck', 'shit', 'bitch', 'damn', 'stupid', 'idiot', 'dumb',
       'crap', 'wtf', 'lol'],
+
+    // The Event tasks tab: catalog tasks a room booking system opens in the
+    // first queue, which someone then moves to the second one.
+    eventTasks: {
+      // Which catalog tasks are event tasks, by title ("WorkItem: 1234 - Name").
+      pattern: /\bWorkItem:\s*\d+/i,
+      // Group names. null uses your own group ending in L0 or L1, and the
+      // group with the same name at the other level.
+      from: null,
+      to: null,
+    },
   };
 
   // ------------------------------------------------------------ plumbing
@@ -67,6 +79,17 @@
     if (res.status === 401) throw new Error('ServiceNow says you are not signed in. Sign in again and rerun.');
     if (!res.ok) throw new Error(`${table} request failed with HTTP ${res.status}`);
     return (await res.json()).result || [];
+  };
+
+  // The only request that changes anything. Called from an Event tasks button.
+  const save = async (table, id, fields) => {
+    const res = await fetch(`/api/now/table/${table}/${id}?sysparm_fields=number`, {
+      method: 'PATCH',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-UserToken': token },
+      body: JSON.stringify(fields),
+    });
+    if (res.status === 401) throw new Error('You are signed out of ServiceNow. Sign in again and rerun.');
+    if (!res.ok) throw new Error(`ServiceNow refused the change (HTTP ${res.status}).`);
   };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -174,6 +197,22 @@
     .stack .av + .av { margin-left: -8px; }
     .stack .more { background: #fff; color: #17714A; font-size: 10.5px; }
 
+    .item.task { grid-template-columns: 44px minmax(0,1fr); }
+    .day { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 48px; border-radius: 12px; background: #E9F1FE; color: #1E56B8; font-size: 18px; font-weight: 700; line-height: 1.1; }
+    .day small { font-size: 11px; font-weight: 600; }
+    .day.past { background: #EEEEEC; color: #55555C; }
+    .task .t { margin: 0; font-size: 14px; font-weight: 700; color: #0E0E10; white-space: normal; }
+    .task .msg { overflow-wrap: anywhere; }
+    a.inc { text-decoration: none; } a.inc:hover { text-decoration: underline; }
+    a.inc:focus-visible, select:focus-visible { outline: 2px solid #0E0E10; outline-offset: 2px; border-radius: 4px; }
+    .act { display: flex; gap: 8px; margin-top: 10px; }
+    .act select { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #8A8A92; border-radius: 10px; background: #fff; color: #0E0E10; color-scheme: light; font: inherit; font-size: 13px; }
+    .go { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; background: #0E0E10; color: #fff; font-size: 13px; font-weight: 600; }
+    .go:hover { background: #2A2A2E; }
+    .go[disabled] { background: #EAEAE7; color: #6E6E76; cursor: default; }
+    .note { margin-top: 8px; font-size: 13px; font-weight: 600; } .note:empty { display: none; }
+    .note.ok { color: #17714A; } .note.bad { color: #B4231F; }
+
     .foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 18px; border-top: 1px solid #EEEEEC; font-size: 11.5px; color: #6E6E76; }
     .sk { height: 74px; border-radius: 14px; margin-top: 10px; background: linear-gradient(90deg, #F0F0EE 0%, #F8F8F6 50%, #F0F0EE 100%); background-size: 200% 100%; animation: sh 1.1s linear infinite; }
     .sk.short { height: 22px; width: 60%; margin: 6px 0 0; border-radius: 8px; }
@@ -209,7 +248,7 @@
     root.append(style, box);
     document.body.append(host);
     const close = () => { host.remove(); document.removeEventListener('keydown', onKey, true); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => { if (e.key === 'Escape' && e.composedPath()[0].tagName !== 'SELECT') close(); };
     document.addEventListener('keydown', onKey, true);
 
     // Profile pictures: initials right away, the person's ServiceNow photo
@@ -299,9 +338,70 @@
           return [t.key, b];
         });
 
+        const footNote = h('span', '');
+        // Event task cards. Each card is built once, so a saved card still
+        // says so after switching tabs.
+        const taskCard = (it) => {
+          const num = h('a', 'inc', it.num);
+          num.href = it.url; num.target = '_blank'; num.rel = 'noopener';
+          const note = h('div', 'note');
+          note.setAttribute('role', 'status');
+          const pick = h('select', '', h('option', '', it.move ? 'Nobody yet' : 'Choose a person'),
+            it.people.map((p) => { const o = h('option', '', p.name); o.value = p.id; return o; }));
+          pick.options[0].value = '';
+          pick.setAttribute('aria-label', `Assign ${it.num} to`);
+          const go = h('button', 'go');
+          const label = () => {
+            go.textContent = !it.move ? 'Assign' : pick.value ? `Move to ${it.level} and assign` : `Move to ${it.level}`;
+            go.disabled = !it.move && !pick.value;
+          };
+          pick.onchange = label;
+          label();
+          const act = h('div', 'act', pick, go);
+          go.onclick = async () => {
+            go.disabled = true; pick.disabled = true;
+            go.textContent = 'Saving...';
+            note.className = 'note'; note.textContent = '';
+            try {
+              note.textContent = await it.run(it.people.find((p) => p.id === pick.value) || null);
+              note.classList.add('ok');
+              act.remove();
+              it.done = true;
+              taskCount();
+            } catch (e) {
+              note.textContent = e.message;
+              note.classList.add('bad');
+              pick.disabled = false;
+              label();
+            }
+          };
+          const day = h('span', `day${it.past ? ' past' : ''}`, it.day ? [h('small', '', it.day.toLocaleDateString('en-US', { month: 'short' })), it.day.getDate()] : '?');
+          return h('div', 'item task', day, h('div', '', h('div', 't', it.title), h('div', 'msg', it.when),
+            h('div', 'msg', it.by ? `Requested by ${it.by} · ` : '', num), it.needs ? h('div', 'msg', it.needs) : null, act, note));
+        };
+        const tasks = model.tasks;
+        const taskEls = tasks ? tasks.items.map(taskCard) : [];
+        const taskTab = tasks && h('button', 'tab', h('i'), 'Event tasks', h('b', ''));
+        const taskCount = () => { taskTab.querySelector('b').textContent = tasks.items.filter((x) => !x.done).length; };
+        if (tasks) {
+          taskTab.querySelector('i').style.background = '#17714A';
+          taskTab.onclick = () => { filter = 'tasks'; render(); };
+          taskCount();
+          tabs.append(taskTab);
+          tabEls.push(['tasks', taskTab]);
+        }
+
         const render = () => {
+          footNote.textContent = filter === 'tasks' ? 'Changes save to ServiceNow under your name.' : 'This report only reads. Nothing leaves your browser.';
           tabEls.forEach(([k, b]) => b.setAttribute('aria-pressed', String(filter === k)));
           body.textContent = '';
+          if (filter === 'tasks') {
+            [['move', `In ${tasks.fromName}, needs to move`], ['assign', `In ${tasks.toName}, nobody assigned`]].forEach(([k, title]) => {
+              const els = taskEls.filter((el, i) => tasks.items[i].move === (k === 'move'));
+              body.append(h('section', 'sec', h('h3', '', title, h('span', '', els.length)), els.length ? els : h('div', 'none', tasks.error && k === 'move' ? tasks.error : tasks.error ? 'Not loaded.' : 'Nothing.')));
+            });
+            return;
+          }
           model.sections.filter((s) => filter === 'all' || s.key === filter).forEach((sec) => {
             const wrap = h('section', 'sec', h('h3', '', sec.title, h('span', '', sec.items.length)));
             if (!sec.items.length) wrap.append(h('div', 'none', sec.empty));
@@ -322,7 +422,7 @@
         };
         render();
         box.append(bar(copy), top, tabs, body,
-          h('div', 'foot', h('span', '', 'Read-only. Nothing leaves your browser.'), h('span', '', 'Esc to close')));
+          h('div', 'foot', footNote, h('span', '', 'Esc to close')));
       },
     };
   };
@@ -869,6 +969,100 @@
     }
   }
 
+  // ------------------------------------------------------------ event tasks
+  // Catalog tasks from the room booking system open in the first queue and
+  // have to be moved to the second by hand. This lists the ones still to move
+  // and the moved ones nobody is assigned to. It isn't part of the copied
+  // report, and if it can't load, the report still works.
+  const loadEventTasks = async () => {
+    const cfg = CONFIG.eventTasks;
+    let { from, to } = cfg;
+    if (!from || !to) {
+      const mine = groups.map((g) => g.name).find((n) => /\bL[01]$/.test(n));
+      if (!mine) return null;
+      from = from || mine.replace(/[01]$/, '0');
+      to = to || mine.replace(/[01]$/, '1');
+    }
+    const pair = await api('sys_user_group', `nameIN${from},${to}`, 'sys_id,name');
+    const fromG = pair.find((g) => g.name === from);
+    const toG = pair.find((g) => g.name === to);
+    if (!fromG || !toG) return null;
+    const level = (to.match(/\bL\d$/) || [to])[0];
+    const TASK_FIELDS = 'sys_id,number,short_description,assignment_group,assigned_to,active,work_notes';
+    const out = { fromName: from, toName: to, items: [], error: '' };
+    let rows; let people;
+    try {
+      rows = (await api('sc_task', `active=true^assignment_group=${fromG.sys_id}^ORassignment_group=${toG.sys_id}`, TASK_FIELDS))
+        .filter((r) => cfg.pattern.test(r.short_description) && (r.assignment_group === from || !r.assigned_to));
+      people = (await api('sys_user_grmember', `group=${toG.sys_id}^user.active=true`, 'user.sys_id,user.name'))
+        .map((m) => ({ id: m['user.sys_id'], name: m['user.name'] })).filter((p) => p.id && p.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch (e) {
+      out.error = `Couldn't load the event tasks: ${e.message}`;
+      return out;
+    }
+
+    const stamp = (s) => { const d = new Date(s); return Number.isNaN(+d) ? null : d; };
+    const STAMP = '\\d{1,2}/\\d{1,2}/\\d{4} \\d{1,2}:\\d{2}(?::\\d{2})? [AP]M';
+    out.items = rows.map((r) => {
+      // The booking system writes the details as the first work note, in HTML.
+      // DOMParser reads it without running scripts or loading images.
+      const first = journal(r.work_notes, 'note').map((n) => n.text).reverse().find((x) => /Request by:/i.test(x)) || '';
+      const text = new DOMParser().parseFromString(first.replace(/<br\s*\/?>|<\/li>/gi, '\n'), 'text/html').body.textContent;
+      const by = clean((text.match(/Request by:(.*)/i) || [])[1]);
+      const needs = clean((text.match(/Request by:.*\n([\s\S]*?)(?:See Forms system|\bDate: \d|The following rooms)/i) || [])[1]);
+      const rooms = [...text.matchAll(new RegExp(`(\\S+) - (${STAMP}) to (${STAMP})`, 'g'))]
+        .map((m) => ({ room: m[1], start: stamp(m[2]), end: stamp(m[3]) })).filter((x) => x.start && x.end).sort((a, b) => a.start - b.start);
+      // A task can book several days. Show the next one that isn't over, and
+      // name the others instead of running them together as one long event.
+      const next = rooms.find((x) => x.end >= now) || rooms[rooms.length - 1];
+      const day = next ? rooms.filter((x) => x.start.toDateString() === next.start.toDateString()) : [];
+      const start = next ? day[0].start : stamp((text.match(new RegExp(`Date: (${STAMP})`)) || [])[1]);
+      const end = next ? new Date(Math.max(...day.map((x) => +x.end))) : null;
+      const past = !!start && (end || new Date(new Date(start).setHours(23, 59))) < now;
+      const names = [...new Set(day.map((x) => x.room))];
+      const sameDay = end && end.toDateString() === start.toDateString();
+      const others = next ? [...new Set(rooms.filter((x) => x.end >= now && x.start > next.start).map((x) => fmtDate(x.start)))].filter((x) => x !== fmtDate(start)) : [];
+      const also = others.length > 2 ? `and ${others.length} more dates` : others.length ? `also ${listNames(others)}` : '';
+      const move = r.assignment_group === from;
+      const when = !start ? 'No date found in the task'
+        : [`${start.toLocaleDateString('en-US', { weekday: 'short' })} ${fmtDate(start)}, ${fmtTime(start)}${end ? ` to ${sameDay ? '' : `${fmtDate(end)}, `}${fmtTime(end)}` : ''}`,
+          listNames(names.map((n) => (/\d/.test(n) ? `Room ${n}` : n))), also, past ? 'already passed' : ''].filter(Boolean).join(' · ');
+
+      const run = async (person) => {
+        // Read it again first, so a task someone else just handled isn't
+        // changed a second time.
+        const read = async () => (await api('sc_task', `sys_id=${r.sys_id}`, TASK_FIELDS, 1))[0];
+        const before = await read();
+        if (!before || before.active !== 'true' || before.assignment_group !== r.assignment_group || before.assigned_to !== r.assigned_to) {
+          throw new Error('Someone changed this task since the panel opened, so nothing was saved. Run Ticket check again.');
+        }
+        const fields = { work_notes: `Assigning to ${[move ? level : '', person ? person.name : ''].filter(Boolean).join(', ')}` };
+        if (move) fields.assignment_group = toG.sys_id;
+        if (person) fields.assigned_to = person.id;
+        await save('sc_task', r.sys_id, fields);
+        // ServiceNow can accept a save and still drop a field, so check it.
+        let after;
+        try { after = await read(); } catch (e) {
+          throw new Error("The change was sent, but it couldn't be confirmed. Open the task to check.");
+        }
+        if (!after || after.assignment_group !== to || (person && after.assigned_to !== person.name)) {
+          throw new Error("ServiceNow didn't keep the change. Open the task to see where it stands.");
+        }
+        return `Saved. ${move ? `Moved to ${to}` : ''}${move && person ? ' and assigned' : move ? '' : 'Assigned'}${person ? ` to ${person.name}` : ''}.`;
+      };
+      return { num: r.number, url: `/nav_to.do?uri=${encodeURIComponent(`sc_task.do?sys_id=${r.sys_id}`)}`, move, level, people, start, past, day: start, by, when, run,
+        title: clean(r.short_description.replace(/^.*?\bWorkItem:\s*\d+\s*-?\s*/i, '')) || clean(r.short_description),
+        needs: needs && shorten(needs, 160) };
+    });
+    // Soonest first. Events that already passed go last, then undated ones.
+    const rank = (x) => (!x.start ? 2 : x.past ? 1 : 0);
+    out.items.sort((a, b) => rank(a) - rank(b) || a.start - b.start);
+    return out;
+  };
+  let eventTasks = null;
+  try { eventTasks = await loadEventTasks(); } catch (e) { console.warn(`Event tasks tab left out: ${e.message}`); }
+
   // ------------------------------------------------------------ report
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const summary = `Since ${fmtDate(since)} ${fmtTime(since)}, ${plural(resolved.length, 'ticket was', 'tickets were')} resolved and ${plural(opened.length, 'new one', 'new ones')} came in. `
@@ -956,6 +1150,7 @@
     ],
     doingWell: caughtUp,
     html: reportHtml,
+    tasks: eventTasks,
   }, report, markUsed);
 
   // Profile pictures for the people in the report, from your own instance.

@@ -1021,7 +1021,7 @@
       const move = r.assignment_group === from;
       const when = !start ? 'No date found in the task'
         : [`${start.toLocaleDateString('en-US', { weekday: 'short' })} ${fmtDate(start)}, ${fmtTime(start)}${end ? ` to ${sameDay ? '' : `${fmtDate(end)}, `}${fmtTime(end)}` : ''}`,
-          names.length ? `Room${names.length > 1 ? 's' : ''} ${listNames(names)}` : '', past ? 'already passed' : ''].filter(Boolean).join(' · ');
+          listNames(names.map((n) => (/\d/.test(n) ? `Room ${n}` : n))), past ? 'already passed' : ''].filter(Boolean).join(' · ');
 
       const run = async (person) => {
         // Read it again first, so a task someone else just handled isn't

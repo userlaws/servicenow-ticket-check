@@ -42,7 +42,7 @@ const html = `<!doctype html>
 </ol>
 <p class="note">If dragging doesn't work: right-click the favorites bar, choose Add page, name it Ticket check, and paste everything from the box below into the URL field.</p>
 <textarea readonly>${escapeHtml(url)}</textarea>
-<p class="note">Each click loads the latest version of the script, so there's nothing to reinstall. The bookmark only reads tickets as you. It doesn't change anything in ServiceNow or send ticket data anywhere.</p>
+<p class="note">Each click loads the latest version of the script, so there's nothing to reinstall. The report only reads tickets, as you. Only the buttons in the Event tasks tab change a ticket, when you click them. No ticket data is sent anywhere else.</p>
 </body>
 </html>
 `;

@@ -269,7 +269,7 @@ function Panel({ sim, pressed }: { sim: Sim; pressed: string }) {
         </>
       )}
       <div className="v3-foot">
-        <span>Read-only. Nothing leaves your browser.</span>
+        <span>This report only reads. Nothing leaves your browser.</span>
         <span>Esc to close</span>
       </div>
     </div>

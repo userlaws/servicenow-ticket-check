@@ -1013,15 +1013,21 @@
       const needs = clean((text.match(/Request by:.*\n([\s\S]*?)(?:See Forms system|\bDate: \d|The following rooms)/i) || [])[1]);
       const rooms = [...text.matchAll(new RegExp(`(\\S+) - (${STAMP}) to (${STAMP})`, 'g'))]
         .map((m) => ({ room: m[1], start: stamp(m[2]), end: stamp(m[3]) })).filter((x) => x.start && x.end).sort((a, b) => a.start - b.start);
-      const start = rooms.length ? rooms[0].start : stamp((text.match(new RegExp(`Date: (${STAMP})`)) || [])[1]);
-      const end = rooms.length ? new Date(Math.max(...rooms.map((x) => +x.end))) : null;
+      // A task can book several days. Show the next one that isn't over, and
+      // name the others instead of running them together as one long event.
+      const next = rooms.find((x) => x.end >= now) || rooms[rooms.length - 1];
+      const day = next ? rooms.filter((x) => x.start.toDateString() === next.start.toDateString()) : [];
+      const start = next ? day[0].start : stamp((text.match(new RegExp(`Date: (${STAMP})`)) || [])[1]);
+      const end = next ? new Date(Math.max(...day.map((x) => +x.end))) : null;
       const past = !!start && (end || new Date(new Date(start).setHours(23, 59))) < now;
-      const names = [...new Set(rooms.map((x) => x.room))];
+      const names = [...new Set(day.map((x) => x.room))];
       const sameDay = end && end.toDateString() === start.toDateString();
+      const others = next ? [...new Set(rooms.filter((x) => x.end >= now && x.start > next.start).map((x) => fmtDate(x.start)))].filter((x) => x !== fmtDate(start)) : [];
+      const also = others.length > 2 ? `and ${others.length} more dates` : others.length ? `also ${listNames(others)}` : '';
       const move = r.assignment_group === from;
       const when = !start ? 'No date found in the task'
         : [`${start.toLocaleDateString('en-US', { weekday: 'short' })} ${fmtDate(start)}, ${fmtTime(start)}${end ? ` to ${sameDay ? '' : `${fmtDate(end)}, `}${fmtTime(end)}` : ''}`,
-          listNames(names.map((n) => (/\d/.test(n) ? `Room ${n}` : n))), past ? 'already passed' : ''].filter(Boolean).join(' · ');
+          listNames(names.map((n) => (/\d/.test(n) ? `Room ${n}` : n))), also, past ? 'already passed' : ''].filter(Boolean).join(' · ');
 
       const run = async (person) => {
         // Read it again first, so a task someone else just handled isn't
@@ -1036,7 +1042,10 @@
         if (person) fields.assigned_to = person.id;
         await save('sc_task', r.sys_id, fields);
         // ServiceNow can accept a save and still drop a field, so check it.
-        const after = await read();
+        let after;
+        try { after = await read(); } catch (e) {
+          throw new Error("The change was sent, but it couldn't be confirmed. Open the task to check.");
+        }
         if (!after || after.assignment_group !== to || (person && after.assigned_to !== person.name)) {
           throw new Error("ServiceNow didn't keep the change. Open the task to see where it stands.");
         }

@@ -660,32 +660,41 @@
     const closePromise = t.lastReply && age >= CONFIG.behindDays && CLOSING.test(ownWords(t.lastReply.text))
       && !t.notes.some((n) => staff.has(n.by) && n.at > t.lastReply.at && /\b(still waiting|waiting (on|for)|awaiting|pending)\b/i.test(n.text));
     let line = null;
+    // The same finding in a few words, for the copied report.
+    let short = '';
     // The short label and color the panel shows next to the ticket.
     let pill = 'Update due'; let tone = 'amber';
 
     if (strandedNote) {
       line = `the ${fmtDate(strandedNote.at)} message to ${who} was saved as a work note, so ${who} never got it. Post it as a comment.`;
       pill = 'Work note'; tone = 'red';
+      short = `message to ${who} went in as a work note, post it as a comment`;
     } else if (twin) {
       line = `this is a duplicate of ${twin.number}, where ${who} got a reply on ${fmtDate(twin.lastReply.at)}. Close it as a duplicate or link the two.`;
       pill = 'Duplicate';
+      short = `duplicate of ${twin.number}, close or link it`;
     } else if (event && eventPassed(event)) {
       line = `the event was on ${fmtDate(event.day)} and the ticket is still open. Confirm it was covered and close it.`;
       pill = 'Close it';
+      short = `event was ${fmtDate(event.day)}, confirm it was covered and close it`;
     } else if (userWaiting) {
       line = `${who} wrote on ${fmtDate(t.lastUser.at)} and nobody has answered yet.`
         + (t.assigned_to ? ` ${owner} should reply.` : ' Nobody is assigned yet.');
       pill = 'User waiting'; tone = 'red';
+      short = `${who} wrote on ${fmtDate(t.lastUser.at)}, no answer yet`;
     } else if (spamNote) {
       line = `a work note on ${fmtDate(spamNote.at)} calls this spam. Close it.`;
       pill = 'Close it';
+      short = 'marked as spam, close it';
     } else if (closePromise) {
       line = `${staffName(t.lastReply.by)} told ${who} on ${fmtDate(t.lastReply.at)} that the ticket would be closed, and it's still open. Close it.`;
       pill = 'Close it';
+      short = `${who} was told on ${fmtDate(t.lastReply.at)} it would be closed, close it`;
     } else if (moved &&(!t.lastReply || t.lastReply.at < moved.note.at)) {
       line = `the event moved from ${fmtDate(moved.from)} to ${fmtDate(moved.to)}${moved.time ? ` at ${moved.time}` : ''} (${fmtDate(moved.note.at)} ${moved.note.type === 'note' ? 'work note' : 'comment'}), `
         + `but ${who} hasn't had a comment confirming it${t.lastReply ? ` since ${fmtDate(t.lastReply.at)}` : ''}. ${owner} should confirm the new date with ${who} in a comment.`;
       pill = 'Confirm date';
+      short = `event moved to ${fmtDate(moved.to)}, confirm it with ${who}`;
     } else if (userAcked && onHoldForUser) {
       // On hold and the user said they'll get back to us ("he's still out"):
       // nothing is owed yet.
@@ -694,6 +703,7 @@
       line = `${who} hasn't had any reply since the ticket was opened on ${fmtDate(parseDate(t.opened_at))}.`
         + (t.assigned_to ? ` ${owner} should reply.` : ' Nobody is assigned yet.');
       pill = 'No reply'; tone = 'red';
+      short = `no reply since it was opened on ${fmtDate(parseDate(t.opened_at))}`;
     } else if (age >= CONFIG.behindDays) {
       // The team rule is one follow-up per clock-in, so count the days we
       // followed up on, not the replies. Two replies on the same day (or the
@@ -710,6 +720,7 @@
       const followUps = new Set(asking.map((r) => r.at.toDateString()).filter((d) => d !== firstDay)).size;
       line = `${who} hasn't had a reply since ${fmtDate(t.lastReply.at)}`
         + `${t.lastReply.by !== t.assigned_to ? ` (that one was from ${staffName(t.lastReply.by)})` : ''}.`;
+      short = `no reply since ${fmtDate(t.lastReply.at)}`;
       // Status-only work notes since the last reply ("Ticket in progress",
       // "I am still working on this", the same note pasted every day). The
       // user can't see any of them, so the update never reaches them.
@@ -719,21 +730,25 @@
       let postIt = false;
       if (fillers.length >= 2) {
         line += ` Since then there are only work notes like "${shorten(clean(fillers[0].text), 50)}", which ${who} can't see.`;
-        if (!onHoldForUser) { line += ' Post the update as a comment.'; postIt = true; }
+        if (!onHoldForUser) { line += ' Post the update as a comment.'; short += ', updates are only in work notes'; postIt = true; }
       }
       if (promise && onHoldForUser) {
         line += ` IT told ${who} on ${fmtDate(promise.at)} it would keep them updated, so check that work is done before closing.`
           + (followUps < 3 ? ` Follow-ups since then: ${followUps} of 3.` : '');
         pill = 'Check hold';
+        short += ', we owe an update';
       } else if (onHoldForUser && followUps >= 3 && newerNote) {
         line += ` We've followed up on ${followUps} days, but the ${fmtDate(newerNote.at)} work note says "${shorten(clean(newerNote.text), 70)}". Check that it's really waiting on ${who} before closing it.`;
         pill = 'Check hold';
+        short += `, ${followUps} follow-ups sent, check the hold before closing`;
       } else if (onHoldForUser && followUps >= 3) {
         line += ` We've followed up on ${followUps} different days with no answer, so it can be closed as no response.`;
         pill = 'Close it';
+        short += `, ${followUps} follow-ups sent, close as no response`;
       } else if (onHoldForUser) {
         line += ` Send follow-up ${followUps + 1} of 3.`;
         pill = `Follow-up ${followUps + 1}/3`;
+      short = `${short}, send follow-up ${followUps + 1} of 3`;
       } else if (!promise && !/hold/i.test(t.state) && followUps >= 1) {
         // In progress, but IT has written on two or more days with no answer:
         // it's waiting on the user, so the follow-up rule applies.
@@ -741,11 +756,12 @@
           ? ` IT has followed up on ${followUps} days with no answer. Put it on hold awaiting caller, and close it as no response if the next follow-up isn't answered.`
           : ` We've followed up on ${followUps} day${followUps === 1 ? '' : 's'} with no answer. Put it on hold awaiting caller and send follow-up ${followUps + 1} of 3.`;
         pill = 'Put on hold';
+      short = `${short}, put on hold${followUps >= 3 ? '' : ` and send follow-up ${followUps + 1} of 3`}`;
       } else if (!postIt) {
         line += ` ${owner} should send an update.`;
       }
     }
-    if (line) behind.push({ t, line, pill, tone });
+    if (line) behind.push({ t, line, short, pill, tone });
   }
 
   // ------------------------------------------------------------ resolved check
@@ -786,6 +802,11 @@
     const m = note.match(PENDING);
     return !!m && !(/come|stop|swing|pick/i.test(m[0]) && LOAN.test(note));
   };
+  // A resolution problem in fewer words, for the copied report.
+  const brief = (p) => p.replace(/^the note \(".*"\) doesn't/, "note doesn't")
+    .replace(/^it was closed as no response without any follow-ups.*/, 'closed as no response with 0 of 3 follow-ups')
+    .replace(/^it was closed as no response after follow-ups on (\d) days?.*/, 'closed as no response after $1 of 3 follow-ups')
+    .replace(/^it was closed/, 'closed').replace(/^the (resolution )?note/, 'note').replace(/^there is no/, 'no');
   const fixes = [];
   for (const t of resolvedT) {
     const note = clean(t.close_notes);
@@ -844,65 +865,55 @@
           : problems.some((p) => /no response/.test(p)) ? ['Closed early', 'amber']
           : problems.some((p) => /isn't finished/.test(p)) ? ['Not finished', 'amber']
             : ['Weak note', 'violet'];
-      fixes.push({ t, line: `${problems.join('; ')}.`.replace(/^./, (c) => c.toUpperCase()), pill, tone });
+      fixes.push({ t, short: problems.map(brief).join('; '), line: `${problems.join('; ')}.`.replace(/^./, (c) => c.toUpperCase()), pill, tone });
     }
   }
 
   // ------------------------------------------------------------ report
-  const item = (t, text) => `• ${staffName(t.assigned_to)}, ${t.number} (${t.title}): ${text}`;
-  const out = [];
-  out.push(`Ticket check for ${fmtDate(now)}, ${fmtTime(now)}`);
-  out.push(`Since ${fmtDate(since)} ${fmtTime(since)}, ${resolved.length} ticket${resolved.length === 1 ? ' was' : 's were'} resolved and ${opened.length} new one${opened.length === 1 ? '' : 's'} came in. `
-    + `${behind.length} open ticket${behind.length === 1 ? ' needs' : 's need'} a reply and ${fixes.length} resolved ticket${fixes.length === 1 ? ' needs' : 's need'} a second look.`);
-
-  out.push('', `Events this week (${fmtDate(weekDays[0])} to ${fmtDate(weekDays[4])})`);
-  if (!events.length) out.push('• None found in open tickets.');
-  for (const e of events) {
-    const where = [e.time, e.room && e.room.replace(/^(?:room|rm\.?):?\s*/i, 'Room ')].filter(Boolean).join(', ');
-    const status = eventPassed(e)
-      ? 'It already happened and the ticket is still open.'
-      : staff.has(e.t.caller_id) ? `${staffName(e.t.caller_id)} opened this ticket.` : (e.t.lastReply ? `${firstName(e.t.caller_id)} last heard from us on ${fmtDate(e.t.lastReply.at)}.` : `${firstName(e.t.caller_id)} hasn't had a reply confirming it.`);
-    out.push(`• ${fmtDate(e.day)}: ${staffName(e.t.assigned_to)}, ${e.t.number} (${e.t.title})${where ? `, ${where}` : ''}. ${status}`);
-  }
-
-  const section = (title, list) => {
-    out.push('', title);
-    if (!list.length) out.push('• Nothing.');
-    list.sort((a, b) => (a.t.assigned_to || '').localeCompare(b.t.assigned_to || '')).forEach((b) => out.push(item(b.t, b.line)));
-  };
-  section('In progress, needs a reply', behind.filter((b) => !/hold/i.test(b.t.state)));
-  section('On hold, needs a reply', behind.filter((b) => /hold/i.test(b.t.state)));
-  section('Resolved, needs a fix', fixes);
-
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const summary = `Since ${fmtDate(since)} ${fmtTime(since)}, ${plural(resolved.length, 'ticket was', 'tickets were')} resolved and ${plural(opened.length, 'new one', 'new ones')} came in. `
+    + `${plural(behind.length, 'open ticket needs', 'open tickets need')} a reply and ${plural(fixes.length, 'resolved ticket needs', 'resolved tickets need')} a second look.`;
   const owners = [...new Set(openT.map((t) => t.assigned_to).filter(Boolean))];
   const caughtUp = owners.filter((o) => !behind.some((b) => b.t.assigned_to === o)).map(staffName);
-  out.push('', 'Doing well');
-  out.push(caughtUp.length ? `• ${listNames(caughtUp)} ${caughtUp.length === 1 ? 'has' : 'have'} nothing waiting on a reply.` : '• Everyone with open tickets has at least one waiting on a reply.');
 
-  const report = out.join('\n');
+  // The copied report, kept short for Teams: one line per ticket, grouped by
+  // person. The panel keeps the full explanation of each one. An empty
+  // section is left out.
+  const label = (t) => `${t.number} (${shorten(t.title, 40)})`;
+  const head = `Ticket check, ${fmtDate(now)} ${fmtTime(now)}`;
+  const counts = `${behind.length} need a reply, ${fixes.length} to fix. ${resolved.length} resolved and ${opened.length} new since ${fmtDate(since)} ${fmtTime(since)}.`;
+  const blocks = []; // { title, groups: [{ who, lines }] }
+  if (events.length) {
+    blocks.push({ title: 'Events this week', groups: [{ who: '', lines: events.map((e) => {
+      const where = [e.time, e.room && e.room.replace(/^(?:room|rm\.?):?\s*/i, 'Room ')].filter(Boolean).join(', ');
+      const status = eventPassed(e) ? ', already passed'
+        : staff.has(e.t.caller_id) || e.t.lastReply ? '' : `, not confirmed with ${firstName(e.t.caller_id)}`;
+      return `${fmtDate(e.day)}${where ? `, ${where}` : ''}: ${staffName(e.t.assigned_to)}, ${label(e.t)}${status}`;
+    }) }] });
+  }
+  const byPerson = (list) => {
+    const names = [...new Set(list.map((b) => b.t.assigned_to || ''))].sort((a, b) => a.localeCompare(b));
+    return names.map((n) => ({ who: staffName(n),
+      lines: list.filter((b) => (b.t.assigned_to || '') === n).map((b) => `${label(b.t)}: ${b.short}`) }));
+  };
+  if (behind.length) blocks.push({ title: 'Needs a reply', groups: byPerson(behind) });
+  if (fixes.length) blocks.push({ title: 'Resolved, needs a fix', groups: byPerson(fixes) });
+  const wellLine = caughtUp.length ? `Nothing waiting: ${listNames(caughtUp)}.` : '';
+
+  const report = [head, counts,
+    ...blocks.flatMap((b) => ['', b.title.toUpperCase(), ...b.groups.flatMap((g) => [...(g.who ? [g.who] : []), ...g.lines.map((l) => `• ${l}`)])]),
+    ...(wellLine ? ['', wellLine] : [])].join('\n');
   console.log(report);
-  // The same report as HTML, so pasting into Teams or Outlook keeps bold
-  // headings and bullets. Ticket numbers link to the ticket on this instance,
-  // and the assignee at the start of each line is bold.
+  // The same report as HTML, so Teams and Outlook show real bold text and
+  // bullets. Ticket numbers link to the ticket on this instance.
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const linked = (s) => esc(s).replace(/\bINC\d{7}\b/g,
     (n) => `<a href="${location.origin}/nav_to.do?uri=${encodeURIComponent(`incident.do?sysparm_query=number=${n}`)}">${n}</a>`);
-  const htmlParts = [];
-  let list = null;
-  out.forEach((l, i) => {
-    if (l.startsWith('• ')) {
-      if (!list) { list = []; htmlParts.push(list); }
-      const body = l.slice(2);
-      // "Name, INC0000000 (title): ..." or "MM/DD/YYYY: Name, INC..." for events.
-      const m = body.match(/^((?:\d{2}\/\d{2}\/\d{4}: )?)([^,]+)(, INC\d{7}[\s\S]*)$/);
-      list.push(m ? `${esc(m[1])}<b>${esc(m[2])}</b>${linked(m[3])}` : linked(body));
-      return;
-    }
-    list = null;
-    if (!l) return;
-    htmlParts.push(i === 1 ? `<p>${linked(l)}</p>` : `<p><b>${esc(l)}</b></p>`);
-  });
-  const reportHtml = htmlParts.map((p) => (Array.isArray(p) ? `<ul>${p.map((x) => `<li>${x}</li>`).join('')}</ul>` : p)).join('');
+  const bullets = (lines) => `<ul>${lines.map((l) => `<li>${linked(l)}</li>`).join('')}</ul>`;
+  const reportHtml = `<p><b>${esc(head)}</b><br>${esc(counts)}</p>`
+    + blocks.map((b) => `<p><b>${esc(b.title)}</b></p>`
+      + (b.groups[0].who ? `<ul>${b.groups.map((g) => `<li><b>${esc(g.who)}</b>${bullets(g.lines)}</li>`).join('')}</ul>` : bullets(b.groups[0].lines))).join('')
+    + (wellLine ? `<p>${esc(wellLine)}</p>` : '');
   // The next report starts from this one only once it's copied, so test
   // runs don't shrink tomorrow's "since last check" window.
   const markUsed = () => { try { localStorage.setItem(lastRunKey, isoLocal(now)); } catch (e) { /* storage blocked */ } };
@@ -930,7 +941,7 @@
     when: `${fmtDate(now)}, ${fmtTime(now)} · since ${fmtDate(since)} ${fmtTime(since)}`,
     waiting: needReply > 0,
     headline: needReply ? `${needReply} ticket${needReply === 1 ? ' needs' : 's need'} a reply` : 'Everyone has had a reply',
-    summary: out[1],
+    summary,
     tabs: [
       { key: 'reply', n: reply.length, label: 'Need a reply', color: '#E5484D' },
       { key: 'hold', n: hold.length, label: 'On hold', color: '#F2A43A' },

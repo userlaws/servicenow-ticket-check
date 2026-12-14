@@ -1,6 +1,6 @@
 # Ticket Check
 
-A bookmark for ServiceNow help desks. Click it on any ServiceNow page and it lists the open tickets where a user is still waiting on IT, replies that were saved as work notes by mistake, this week's events, and resolved tickets whose notes don't say what was done. One button copies the whole thing as a report for Teams, with bold headings, bullets and ticket numbers that link to the ticket.
+A bookmark for ServiceNow help desks. Click it on any ServiceNow page and it lists the open tickets where a user is still waiting on IT, replies that were saved as work notes by mistake, this week's events, and resolved tickets whose notes don't say what was done. One button copies a short version for Teams: one line per ticket, grouped by person, with ticket numbers that link to the ticket.
 
 It runs in your own browser, as you. It only reads: nothing in ServiceNow changes and no ticket data leaves your computer.
 
@@ -37,6 +37,8 @@ If you'd rather update by hand, the site also has a fixed bookmark under "Prefer
 The Copy button is what marks a report as sent. The next report counts resolved and new tickets from that point.
 
 ## What the report covers
+
+The panel explains each ticket in full, as described below. The copied report has the same tickets in one short line each, with in progress and on hold together under "Needs a reply", and leaves out empty sections.
 
 The opening lines count how many tickets were resolved and opened since the last report you copied. Automated notices (PaperCut, Xerox, order and digest emails) are left out.
 

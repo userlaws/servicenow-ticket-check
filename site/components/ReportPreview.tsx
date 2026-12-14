@@ -276,21 +276,22 @@ function Panel({ sim, pressed }: { sim: Sim; pressed: string }) {
   );
 }
 
-// What gets pasted into Teams: the same plain text the Copy button gives you.
-// Lines starting with "#" are section headings.
+// What gets pasted into Teams: the same short report the Copy button gives you.
+// Lines starting with "#" are headings and people's names.
 const REPORT_LINES = [
-  "Since 10/13/2026 5:00 PM, 6 tickets were resolved and 4 new ones came in. 9 open tickets need a reply and 3 resolved tickets need a second look.",
-  "#Events this week (10/12/2026 to 10/16/2026)",
-  "• 10/15/2026: Sam, INC0043001 (Faculty Senate setup), 1:00 PM, Room 212. Rosa last heard from us on 10/09/2026.",
-  "#In progress, needs a reply",
-  "• Jordan, INC0042817 (Projector in 310): Dana hasn't had a reply since 10/12/2026. Jordan should reply.",
-  "• Jordan, INC0042760 (Mailbox access): the 10/14/2026 message to Priya was saved as a work note, so she never got it. Post it as a comment.",
-  "#On hold, needs a reply",
-  "• Alex, INC0042799 (Account locked): Chris hasn't had a reply since 10/13/2026. Send follow-up 2 of 3.",
+  "9 need a reply, 3 to fix. 6 resolved and 4 new since 10/13/2026 5:00 PM.",
+  "#Events this week",
+  "• 10/15/2026, 1:00 PM, Room 212: Sam, INC0043001 (Faculty Senate setup)",
+  "#Needs a reply",
+  "#Alex",
+  "• INC0042799 (Account locked): no reply since 10/13/2026, send follow-up 2 of 3",
+  "#Jordan",
+  "• INC0042817 (Projector in 310): no reply since 10/12/2026",
+  "• INC0042760 (Mailbox access): message to Priya went in as a work note, post it as a comment",
   "#Resolved, needs a fix",
-  "• Alex, INC0042655 (Printer setup): the note (\"issue fixed.\") doesn't say what was done.",
-  "#Doing well",
-  "• Sam has nothing waiting on a reply.",
+  "#Alex ",
+  "• INC0042655 (Printer setup): note doesn't say what was done",
+  "Nothing waiting: Sam.",
 ];
 
 function Teams({ step, pressed }: { step: Sim["teams"]; pressed: string }) {
@@ -332,7 +333,7 @@ function Teams({ step, pressed }: { step: Sim["teams"]; pressed: string }) {
               <div>
                 <div className="tmsg-head"><b>You</b><span>5:31 PM</span></div>
                 <div className="tmsg-body report">
-                  <b>Ticket check for 10/14/2026, 5:30 PM</b>
+                  <b>Ticket check, 10/14/2026 5:30 PM</b>
                   {REPORT_LINES.map((l) => (
                     <span key={l} className={l.startsWith("#") ? "h" : ""}>{l.replace(/^#/, "")}</span>
                   ))}
@@ -365,7 +366,7 @@ function Teams({ step, pressed }: { step: Sim["teams"]; pressed: string }) {
         <div className={`teams-compose${step === 2 ? " filled" : ""}${pressed === "compose" ? " focus" : ""}`} data-t="compose">
           {step === 2 ? (
             <div className="teams-draft">
-              <b>Ticket check for 10/14/2026, 5:30 PM</b>
+              <b>Ticket check, 10/14/2026 5:30 PM</b>
               <span>{REPORT_LINES[0]}</span>
             </div>
           ) : (

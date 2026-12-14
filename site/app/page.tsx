@@ -88,7 +88,7 @@ export default function Page() {
             <li className="flag flag-dark">
               <span className="tag light">Copied</span>
               <h3>Ready to paste in Teams</h3>
-              <p>Copy turns the panel into the plain-text report, grouped by In progress, On hold and Resolved, with full dates.</p>
+              <p>Copy gives you a short report: one line per ticket, grouped by person, with ticket numbers that link to the ticket.</p>
             </li>
           </ul>
         </section>

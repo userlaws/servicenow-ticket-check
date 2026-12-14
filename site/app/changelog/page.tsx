@@ -55,7 +55,7 @@ export default function Changelog() {
       <main className="log" id="top">
         <p className="kicker">Changelog</p>
         <h1 className="log-h">What changed in the bookmark.</h1>
-        <p className="sub">The report Copy gives you has kept the same format in every version, so pasting it into Teams works the same way.</p>
+        <p className="sub">The bookmark loads the newest version each time you click it.</p>
         <ol className="log-list">
           {releases.map((r, i) => (
             <li key={r.version} className="log-rel">

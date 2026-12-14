@@ -1,8 +1,17 @@
 # Changelog
 
-All dates are MM/DD/YYYY. The plain-text report that Copy produces has kept
-the same format since 1.0, so pasting it into Teams works the same way in
-every version.
+All dates are MM/DD/YYYY.
+
+## 3.11.0 (12/14/2026)
+
+- The copied report is much shorter. Each ticket is one line that says what's
+  wrong or what to do next, and tickets are grouped under the person they're
+  assigned to instead of repeating the name on every line.
+- In progress and on hold tickets are in one "Needs a reply" list. Sections
+  with nothing in them are left out.
+- Pasting into Teams still gives bold names, bullets and ticket numbers that
+  link to the ticket. There is no markdown to clean up.
+- The panel is unchanged and still has the full explanation for each ticket.
 
 ## 3.10.0 (11/10/2026)
 
